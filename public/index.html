@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Postgres Keyset Pagination Dashboard</title>
+  <!-- Google Fonts Outfit & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  
+  <style>
+    /* Reset & Modern CSS System */
+    :root {
+      --bg-dark: #0f172a;
+      --bg-card: rgba(30, 41, 59, 0.7);
+      --bg-card-hover: rgba(30, 41, 59, 0.9);
+      --accent: #3b82f6;
+      --accent-gradient: linear-gradient(135deg, #6366f1, #3b82f6);
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --border-color: rgba(255, 255, 255, 0.08);
+      --border-highlight: rgba(59, 130, 246, 0.4);
+      --success: #10b981;
+      --warning: #f59e0b;
+      --shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+      --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--bg-dark);
+      background-image: 
+        radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.15) 0px, transparent 50%),
+        radial-gradient(at 100% 100%, rgba(59, 130, 246, 0.15) 0px, transparent 50%);
+      background-attachment: fixed;
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      line-height: 1.5;
+    }
+
+    header {
+      padding: 2.5rem 2rem 1.5rem;
+      max-width: 1200px;
+      margin: 0 auto;
+      width: 100%;
+      text-align: center;
+    }
+
+    h1 {
+      font-family: 'Outfit', sans-serif;
+      font-size: 2.5rem;
+      font-weight: 800;
+      background: var(--accent-gradient);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 0.5rem;
+      letter-spacing: -0.025em;
+    }
+
+    .subtitle {
+      color: var(--text-muted);
+      font-size: 1.1rem;
+      max-width: 600px;
+      margin: 0 auto;
+    }
+
+    main {
+      flex: 1;
+      max-width: 1200px;
+      margin: 0 auto;
+      width: 100%;
+      padding: 0 2rem 4rem;
+      display: flex;
+      flex-direction: column;
+      gap: 2rem;
+    }
+
+    /* Dashboard Grid Controls */
+    .controls-panel {
+      background: var(--bg-card);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      padding: 1.5rem;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1.25rem;
+      box-shadow: var(--shadow);
+      align-items: end;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    select, input {
+      background-color: rgba(15, 23, 42, 0.6);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 0.95rem;
+      outline: none;
+      transition: var(--transition);
+      width: 100%;
+    }
+
+    select:focus, input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+    }
+
+    .btn {
+      background: var(--accent-gradient);
+      border: none;
+      color: white;
+      font-weight: 600;
+      border-radius: 8px;
+      padding: 0.75rem 1.5rem;
+      cursor: pointer;
+      transition: var(--transition);
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      gap: 0.5rem;
+      text-decoration: none;
+      font-size: 0.95rem;
+    }
+
+    .btn:hover {
+      opacity: 0.9;
+      transform: translateY(-1px);
+    }
+
+    .btn:disabled {
+      background: rgba(30, 41, 59, 0.4);
+      color: var(--text-muted);
+      cursor: not-allowed;
+      transform: none;
+      opacity: 0.5;
+    }
+
+    .btn-secondary {
+      background: rgba(30, 41, 59, 0.8);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+    }
+
+    .btn-secondary:hover {
+      background: rgba(30, 41, 59, 1);
+      border-color: var(--text-muted);
+    }
+
+    /* Live Cursor State Panel */
+    .cursor-monitor {
+      background: rgba(15, 23, 42, 0.4);
+      border-left: 4px solid var(--accent);
+      border-radius: 8px;
+      padding: 1rem;
+      font-family: monospace;
+      font-size: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      overflow-x: auto;
+    }
+
+    .cursor-monitor span {
+      font-weight: bold;
+    }
+
+    /* Products Grid */
+    .products-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 1.5rem;
+    }
+
+    .product-card {
+      background: var(--bg-card);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      box-shadow: var(--shadow);
+      transition: var(--transition);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .product-card:hover {
+      transform: translateY(-4px);
+      background: var(--bg-card-hover);
+      border-color: var(--border-highlight);
+    }
+
+    .product-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 4px;
+      height: 100%;
+      background: var(--accent-gradient);
+      opacity: 0;
+      transition: var(--transition);
+    }
+
+    .product-card:hover::before {
+      opacity: 1;
+    }
+
+    .product-category {
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .product-name {
+      font-family: 'Outfit', sans-serif;
+      font-size: 1.2rem;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .product-price {
+      font-size: 1.4rem;
+      font-weight: 700;
+      color: var(--success);
+      margin-top: auto;
+    }
+
+    .product-meta {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+      padding-top: 0.75rem;
+      margin-top: 0.5rem;
+    }
+
+    /* Actions */
+    .pagination-actions {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 1.5rem;
+      margin-top: 2rem;
+      flex-direction: column;
+    }
+
+    .pages-counter {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+    }
+
+    /* Loading States & Skeletal */
+    .loader {
+      width: 24px;
+      height: 24px;
+      border: 3px solid rgba(255, 255, 255, 0.1);
+      border-radius: 50%;
+      border-top-color: white;
+      animation: spin 1s linear infinite;
+      display: none;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Empty state */
+    .empty-state {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 4rem 2rem;
+      background: var(--bg-card);
+      border: 1px dashed var(--border-color);
+      border-radius: 16px;
+      color: var(--text-muted);
+    }
+
+    .empty-state p {
+      margin-bottom: 1.5rem;
+      font-size: 1.1rem;
+    }
+
+    /* Responsive adjustments */
+    @media (max-width: 768px) {
+      header {
+        padding: 1.5rem 1rem 1rem;
+      }
+      h1 {
+        font-size: 2rem;
+      }
+      main {
+        padding: 0 1rem 2rem;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Keyset Pagination Dashboard</h1>
+    <p class="subtitle">Proof of high-performance cursor pagination in a dataset of 200,000 products.</p>
+  </header>
+
+  <main>
+    <!-- Controls Section -->
+    <div class="controls-panel">
+      <div class="form-group">
+        <label for="category-select">Filter by Category</label>
+        <select id="category-select">
+          <option value="">All Categories</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="limit-select">Items Per Page</label>
+        <select id="limit-select">
+          <option value="12">12 Items</option>
+          <option value="24" selected>24 Items</option>
+          <option value="48">48 Items</option>
+          <option value="96">96 Items</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <button id="btn-reset" class="btn btn-secondary">
+          Reset Browse
+        </button>
+      </div>
+    </div>
+
+    <!-- Active Cursor Monitor -->
+    <div class="cursor-monitor">
+      <div><span>Total Rows:</span> ~200,000 products</div>
+      <div><span>Current Page cursor:</span> <span id="monitor-current-cursor" style="color: var(--text-muted); font-weight: normal;">None (Page 1)</span></div>
+      <div><span>Decoded values:</span> <span id="monitor-decoded-cursor" style="color: var(--warning); font-weight: normal;">N/A</span></div>
+      <div><span>Next Page cursor:</span> <span id="monitor-next-cursor" style="color: var(--text-muted); font-weight: normal;">None</span></div>
+    </div>
+
+    <!-- Products Grid -->
+    <div id="products-grid" class="products-grid">
+      <!-- Cards dynamically inserted here -->
+    </div>
+
+    <!-- Pagination Button -->
+    <div class="pagination-actions">
+      <div class="pages-counter">
+        Loaded <span id="count-loaded" style="color: var(--accent); font-weight: bold;">0</span> products
+      </div>
+      
+      <button id="btn-load-more" class="btn" style="min-width: 180px;">
+        <span id="btn-text">Load Next Page</span>
+        <div id="btn-loader" class="loader"></div>
+      </button>
+    </div>
+  </main>
+
+  <script>
+    // State management
+    let state = {
+      products: [],
+      nextCursor: null,
+      hasMore: false,
+      loadedCount: 0,
+      activeCategory: '',
+      limit: 24,
+      pagesLoaded: 0
+    };
+
+    // DOM Elements
+    const elements = {
+      categorySelect: document.getElementById('category-select'),
+      limitSelect: document.getElementById('limit-select'),
+      btnReset: document.getElementById('btn-reset'),
+      btnLoadMore: document.getElementById('btn-load-more'),
+      btnText: document.getElementById('btn-text'),
+      btnLoader: document.getElementById('btn-loader'),
+      productsGrid: document.getElementById('products-grid'),
+      countLoaded: document.getElementById('count-loaded'),
+      monitorCurrentCursor: document.getElementById('monitor-current-cursor'),
+      monitorDecodedCursor: document.getElementById('monitor-decoded-cursor'),
+      monitorNextCursor: document.getElementById('monitor-next-cursor')
+    };
+
+    // Base64 helper to display decoded cursor
+    function decodeBase64Cursor(base64Str) {
+      if (!base64Str) return 'N/A';
+      try {
+        const decoded = atob(base64Str);
+        const obj = JSON.parse(decoded);
+        return `Timestamp: ${new Date(obj.createdAt).toLocaleString()} | Tiebreaker ID: ${obj.id}`;
+      } catch (e) {
+        return 'Invalid cursor';
+      }
+    }
+
+    // Load distinct categories for filter
+    async function loadCategories() {
+      try {
+        const res = await fetch('/categories');
+        const data = await res.json();
+        
+        data.categories.forEach(cat => {
+          const opt = document.createElement('option');
+          opt.value = cat;
+          opt.textContent = cat;
+          elements.categorySelect.appendChild(opt);
+        });
+      } catch (err) {
+        console.error('Failed to load categories', err);
+      }
+    }
+
+    // Render products in grid
+    function renderProducts(append = false) {
+      if (!append) {
+        elements.productsGrid.innerHTML = '';
+      }
+
+      if (state.products.length === 0) {
+        elements.productsGrid.innerHTML = `
+          <div class="empty-state">
+            <p>No products found in this category.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const productsToRender = append ? state.products.slice(state.products.length - state.limit) : state.products;
+
+      productsToRender.forEach(prod => {
+        const card = document.createElement('div');
+        card.className = 'product-card';
+        
+        const formattedDate = new Date(prod.created_at).toLocaleString();
+        
+        card.innerHTML = `
+          <div class="product-category">${prod.category}</div>
+          <div class="product-name">${prod.name}</div>
+          <div class="product-price">$${parseFloat(prod.price).toFixed(2)}</div>
+          <div class="product-meta">
+            <span>ID: ${prod.id}</span>
+            <span>${formattedDate}</span>
+          </div>
+        `;
+        
+        elements.productsGrid.appendChild(card);
+      });
+
+      // Update counters
+      elements.countLoaded.textContent = state.loadedCount;
+    }
+
+    // Update the live cursor monitor panel
+    function updateMonitor(currentCursor) {
+      elements.monitorCurrentCursor.textContent = currentCursor || 'None (Page 1 - fetching newest)';
+      elements.monitorDecodedCursor.textContent = decodeBase64Cursor(currentCursor);
+      elements.monitorNextCursor.textContent = state.nextCursor || 'None (End of dataset reached)';
+    }
+
+    // Fetch page function
+    async function fetchPage(cursor = null) {
+      try {
+        // Toggle loading UI
+        elements.btnLoadMore.disabled = true;
+        elements.btnLoader.style.display = 'block';
+        elements.btnText.textContent = 'Loading...';
+
+        let url = `/products?limit=${state.limit}`;
+        if (state.activeCategory) {
+          url += `&category=${encodeURIComponent(state.activeCategory)}`;
+        }
+        if (cursor) {
+          url += `&cursor=${encodeURIComponent(cursor)}`;
+        }
+
+        const response = await fetch(url);
+        const data = await response.json();
+
+        if (response.status !== 200) {
+          throw new Error(data.error || 'Server error');
+        }
+
+        // Update state
+        const fetchedProducts = data.products || [];
+        
+        if (cursor) {
+          state.products = [...state.products, ...fetchedProducts];
+        } else {
+          state.products = fetchedProducts;
+        }
+
+        state.nextCursor = data.next_cursor;
+        state.hasMore = data.has_more;
+        state.loadedCount = state.products.length;
+        state.pagesLoaded = cursor ? state.pagesLoaded + 1 : 1;
+
+        // Render in UI
+        renderProducts(!!cursor);
+        updateMonitor(cursor);
+
+        // Configure next page button
+        elements.btnLoadMore.disabled = !state.hasMore;
+        elements.btnText.textContent = state.hasMore ? 'Load Next Page' : 'End of Products';
+      } catch (error) {
+        alert('Failed to load products: ' + error.message);
+        elements.btnText.textContent = 'Retry Loading';
+        elements.btnLoadMore.disabled = false;
+      } finally {
+        elements.btnLoader.style.display = 'none';
+      }
+    }
+
+    // Reset browse state
+    function resetBrowse() {
+      state.products = [];
+      state.nextCursor = null;
+      state.hasMore = false;
+      state.loadedCount = 0;
+      state.pagesLoaded = 0;
+      fetchPage(null);
+    }
+
+    // Event Listeners
+    elements.categorySelect.addEventListener('change', (e) => {
+      state.activeCategory = e.target.value;
+      resetBrowse();
+    });
+
+    elements.limitSelect.addEventListener('change', (e) => {
+      state.limit = parseInt(e.target.value, 10);
+      resetBrowse();
+    });
+
+    elements.btnReset.addEventListener('click', resetBrowse);
+
+    elements.btnLoadMore.addEventListener('click', () => {
+      if (state.hasMore && state.nextCursor) {
+        fetchPage(state.nextCursor);
+      }
+    });
+
+    // Initialize
+    window.addEventListener('DOMContentLoaded', () => {
+      loadCategories();
+      fetchPage(null);
+    });
+  </script>
+</body>
+</html>
